@@ -85,6 +85,23 @@ func (self *%[1]s) %[2]s() uint64 {
 `, struct_name, field_name)
 }
 
+func (self Uint64Parser) CompileCached(struct_name string, field_name string) string {
+	return fmt.Sprintf(`
+func (self *%[1]s) %[2]s() uint64 {
+    self.mu.Lock()
+    defer self.mu.Unlock()
+
+    cached := self._%[2]s
+    if cached != nil {
+       return *cached
+    }
+    res := ParseUint64(self.Reader, self.Profile.Off_%[1]s_%[2]s + self.Offset)
+    self._%[2]s = &res
+    return res
+}
+`, struct_name, field_name)
+}
+
 func (self Uint64Parser) Prototype() string {
 	return fmt.Sprintf(`
 func ParseUint64(reader io.ReaderAt, offset int64) uint64 {
@@ -178,6 +195,25 @@ func (self *%[1]s) %[2]s() uint32 {
 }
 `, struct_name, field_name)
 }
+
+func (self Uint32Parser) CompileCached(struct_name string, field_name string) string {
+	return fmt.Sprintf(`
+func (self *%[1]s) %[2]s() uint32 {
+    self.mu.Lock()
+    defer self.mu.Unlock()
+
+    cached := self._%[2]s
+    if cached != nil {
+       return *cached
+    }
+
+    res := ParseUint32(self.Reader, self.Profile.Off_%[1]s_%[2]s + self.Offset)
+    self._%[2]s = &res
+    return res
+}
+`, struct_name, field_name)
+}
+
 func (self Uint32Parser) GoType() string {
 	return "uint32"
 }
@@ -214,6 +250,24 @@ func (self *%[1]s) %[2]s() int32 {
 }
 `, struct_name, field_name)
 }
+
+func (self Int32Parser) CompileCached(struct_name string, field_name string) string {
+	return fmt.Sprintf(`
+func (self *%[1]s) %[2]s() int32 {
+    self.mu.Lock()
+    defer self.mu.Unlock()
+
+    cached := self._%[2]s
+    if cached != nil {
+       return *cached
+    }
+    res := ParseInt32(self.Reader, self.Profile.Off_%[1]s_%[2]s + self.Offset)
+    self._%[2]s = &res
+    return res
+}
+`, struct_name, field_name)
+}
+
 func (self Int32Parser) GoType() string {
 	return "int32"
 }
@@ -250,6 +304,24 @@ func (self *%[1]s) %[2]s() uint16 {
 }
 `, struct_name, field_name)
 }
+
+func (self Uint16Parser) CompileCached(struct_name string, field_name string) string {
+	return fmt.Sprintf(`
+func (self *%[1]s) %[2]s() uint16 {
+    self.mu.Lock()
+    defer self.mu.Unlock()
+
+    cached := self._%[2]s
+    if cached != nil {
+       return *cached
+    }
+    res := ParseUint16(self.Reader, self.Profile.Off_%[1]s_%[2]s + self.Offset)
+    self._%[2]s = &res
+    return res
+}
+`, struct_name, field_name)
+}
+
 func (self Uint16Parser) GoType() string {
 	return "uint16"
 }
@@ -321,6 +393,24 @@ func (self *%[1]s) %[2]s() byte {
 }
 `, struct_name, field_name)
 }
+
+func (self Uint8Parser) CompileCached(struct_name string, field_name string) string {
+	return fmt.Sprintf(`
+func (self *%[1]s) %[2]s() byte {
+    self.mu.Lock()
+    defer self.mu.Unlock()
+
+    cached := self._%[2]s
+    if cached != nil {
+       return *cached
+    }
+    res := ParseUint8(self.Reader, self.Profile.Off_%[1]s_%[2]s + self.Offset)
+    self._%[2]s = &res
+    return res
+}
+`, struct_name, field_name)
+}
+
 func (self Uint8Parser) GoType() string {
 	return "byte"
 }
@@ -337,11 +427,11 @@ func (self Int8Parser) Prototype() string {
 func ParseInt8(reader io.ReaderAt, offset int64) int8 {
 	var buf [1]byte
 	data := buf[:]
-    _, err := reader.ReadAt(result, offset)
+    _, err := reader.ReadAt(data, offset)
     if err != nil {
        return 0
     }
-    return int8(result[0])
+    return int8(data[0])
 }
 `
 }
@@ -375,10 +465,10 @@ func (self ArrayParser) Prototype() string {
 	return fmt.Sprintf(`
 func ParseArray_%[1]s(profile *%[2]s, reader io.ReaderAt, offset int64, count int) []%[3]s%[1]s {
     if count <= 0 {
-      count = 0
+      return []%[3]s%[1]s{}
     }
-    if count > 4000000 {
-       count = 4000000
+    if count > MAX_ARRAY_SIZE {
+       count = MAX_ARRAY_SIZE
     }
     result := make([]%[3]s%[1]s, 0, count)
     for i:=0; i<count; i++ {
@@ -451,6 +541,24 @@ func (self StructParser) Compile(struct_name string, field_name string) string {
 	return fmt.Sprintf(`
 func (self *%[1]s) %[2]s() *%[3]s {
     return self.Profile.%[3]s(self.Reader, self.Profile.Off_%[1]s_%[2]s + self.Offset)
+}
+`, struct_name, field_name, self.Target)
+}
+
+func (self StructParser) CompileCached(struct_name string, field_name string) string {
+	return fmt.Sprintf(`
+func (self *%[1]s) %[2]s() *%[3]s {
+    self.mu.Lock()
+    defer self.mu.Unlock()
+
+    cached := self._%[2]s
+    if cached != nil {
+       return cached
+    }
+
+    res := self.Profile.%[3]s(self.Reader, self.Profile.Off_%[1]s_%[2]s + self.Offset)
+    self._%[2]s = res
+    return res
 }
 `, struct_name, field_name, self.Target)
 }

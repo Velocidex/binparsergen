@@ -25,10 +25,10 @@ func ParseTerminatedString(reader io.ReaderAt, offset int64) string {
 
 func ParseString(reader io.ReaderAt, offset int64, length int64) string {
     if length <= 0 {
-      length = 0
+       return ""
     }
-    if length > 4000000 {
-       length = 4000000
+    if length > int64(MAX_STRING_SIZE) {
+       length = int64(MAX_STRING_SIZE)
     }
 
    data := make([]byte, length)
@@ -87,22 +87,26 @@ func ParseTerminatedUTF16String(reader io.ReaderAt, offset int64) string {
      return ""
    }
 
-   idx := bytes.Index(data[:n], []byte{0, 0})
-   if idx < 0 {
-      idx = n-1
+
+   // Align to 2-byte UTF-16 code units, dropping any trailing odd byte
+   n &^= 1
+
+   end := n
+   for i := 0; i < n; i += 2 {
+		if buf[i] == 0 && buf[i+1] == 0 {
+			end = i
+			break
+		}
    }
-   if idx%2 != 0 {
-      idx += 1
-   }
-   return UTF16BytesToUTF8(data[0:idx], binary.LittleEndian)
+   return UTF16BytesToUTF8(buf[:end], binary.LittleEndian)
 }
 
 func ParseUTF16String(reader io.ReaderAt, offset int64, length int64) string {
     if length <= 0 {
-      length = 0
+       return ""
     }
-    if length > 4000000 {
-       length = 4000000
+    if length > int64(MAX_STRING_SIZE) {
+       length = int64(MAX_STRING_SIZE)
     }
 
    data := make([]byte, length)
@@ -114,28 +118,48 @@ func ParseUTF16String(reader io.ReaderAt, offset int64, length int64) string {
 }
 
 func UTF16BytesToUTF8(b []byte, o binary.ByteOrder) string {
-	if len(b) < 2 {
+    if len(b) == 0 {
 		return ""
 	}
 
-	if b[0] == 0xff && b[1] == 0xfe {
-		o = binary.BigEndian
+	if len(b) >= 2 {
+		if b[0] == 0xff && b[1] == 0xfe {
+			o = binary.LittleEndian
+			b = b[2:]
+		} else if b[0] == 0xfe && b[1] == 0xff {
+			o = binary.BigEndian
+			b = b[2:]
+		}
+	}
+
+	var out strings.Builder
+	out.Grow(len(b) / 2)
+
+	for len(b) >= 2 {
+		u1 := o.Uint16(b)
 		b = b[2:]
-	} else if b[0] == 0xfe && b[1] == 0xff {
-		o = binary.LittleEndian
-		b = b[2:]
+
+		if utf16.IsSurrogate(rune(u1)) {
+			if len(b) >= 2 {
+				u2 := o.Uint16(b)
+				if r := utf16.DecodeRune(rune(u1), rune(u2)); r != utf8.RuneError {
+					out.WriteRune(r)
+					b = b[2:]
+					continue
+				}
+			}
+			out.WriteRune(utf8.RuneError)
+			continue
+		}
+
+		out.WriteRune(rune(u1))
 	}
 
-	utf := make([]uint16, (len(b)+(2-1))/2)
-
-	for i := 0; i+(2-1) < len(b); i += 2 {
-		utf[i/2] = o.Uint16(b[i:])
-	}
-	if len(b)/2 < len(utf) {
-		utf[len(utf)-1] = utf8.RuneError
+	if len(b) == 1 {
+		out.WriteRune(utf8.RuneError)
 	}
 
-	return string(utf16.Decode(utf))
+	return out.String()
 }
 
 `

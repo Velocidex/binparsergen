@@ -14,30 +14,68 @@ func GeneratePrototypes() string {
 	return result
 }
 
-func GenerateStructCode(name string, profile_name string, definition *StructDefinition) string {
-	result := fmt.Sprintf(`
-type %[1]s struct {
-    Reader io.ReaderAt
-    Offset int64
-    Profile *%[2]s
+func isFieldCached(spec *ConversionSpec, struct_name, field string) bool {
+	if spec.CachedFields == nil {
+		return false
+	}
+
+	fields, pres := spec.CachedFields[struct_name]
+	if !pres {
+		return false
+	}
+
+	return InString(fields, field)
 }
 
-func (self *%[1]s) Size() int {
-    return %[3]d
-}
-`,
-		name, profile_name, definition.Size)
+func GenerateStructCode(
+	spec *ConversionSpec,
+	name string,
+	profile_name string,
+	definition *StructDefinition) string {
 
+	struct_definition_extras := ""
+	result := ""
 	for _, field_name := range definition.fields {
 		field_def := definition.Fields[field_name]
 		if field_def == nil {
 			continue
 		}
 
-		result += field_def.GetParser().Compile(name, field_name)
+		parser := field_def.GetParser()
+		cache_compiler, ok := parser.(CacheableField)
+		if ok && isFieldCached(spec, name, field_name) {
+			struct_definition_extras += fmt.Sprintf(`
+    _%[1]s *%[2]s
+`, field_name, field_def.GetParser().GoType())
+
+			result += cache_compiler.CompileCached(name, field_name)
+		} else {
+			result += parser.Compile(name, field_name)
+		}
+
 	}
 
-	return result
+	// If there are any cached fields we need a mutex to protect them.
+	if struct_definition_extras != "" {
+		struct_definition_extras = "\n\n    mu sync.Mutex" +
+			struct_definition_extras
+	}
+
+	header := fmt.Sprintf(`
+type %[1]s struct {
+    Reader io.ReaderAt
+    Offset int64
+    Profile *%[2]s %[3]s
+}
+
+func (self *%[1]s) Size() int {
+    return %[4]d
+}
+`,
+		name, profile_name,
+		struct_definition_extras, definition.Size)
+
+	return header + result
 }
 
 func GenerateDebugString(name string, profile_name string, definition *StructDefinition) string {

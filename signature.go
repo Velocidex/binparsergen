@@ -22,8 +22,8 @@ func ParseSignature(reader io.ReaderAt, offset int64, length int64) string {
     if length <= 0 {
       length = 0
     }
-    if length > 4000000 {
-       length = 4000000
+    if length > int64(MAX_STRING_SIZE) {
+       length = int64(MAX_STRING_SIZE)
     }
 
    data := make([]byte, length)

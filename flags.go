@@ -2,6 +2,7 @@ package binparsergen
 
 import (
 	"fmt"
+	"sort"
 )
 
 type Flags struct {
@@ -20,7 +21,7 @@ type Flags struct {
 
 func (self Flags) DebugString() string {
     names := []string{}
-    for k, _ := range self.Names {
+    for k := range self.Names {
       names = append(names, k)
     }
 
@@ -36,7 +37,7 @@ func (self Flags) IsSet(flag string) bool {
 
 func (self Flags) Values() []string {
     result := make([]string, 0, len(self.Names))
-    for k, _ := range self.Names {
+    for k := range self.Names {
        result = append(result, k)
     }
     return result
@@ -65,20 +66,53 @@ func (self *%[1]s) %[2]s() *Flags {
    names := make(map[string]bool)
 
 `, struct_name, field_name, parser_func)
-	for k, v := range self.Maskmap {
-		result += fmt.Sprintf(`
-   if value & %v != 0 {
-      names["%s"] = true
-   }
-`, v, k)
+
+	// Order by mask
+	type _mask struct {
+		mask int
+		key  string
 	}
 
-	for k, v := range self.Bitmap {
-		result += fmt.Sprintf(`
-   if value & (1 << %v) != 0 {
-      names["%s"] = true
+	if len(self.Maskmap) > 0 {
+		var masks []_mask
+		for k, mask := range self.Maskmap {
+			masks = append(masks, _mask{
+				mask: mask,
+				key:  k,
+			})
+		}
+		sort.Slice(masks, func(i, j int) bool {
+			return masks[i].mask < masks[j].mask
+		})
+
+		for _, m := range masks {
+			result += fmt.Sprintf(`
+   if value & %[1]v != 0 {
+      names["%[2]s"] = true
    }
-`, v, k)
+`, m.mask, m.key)
+		}
+	}
+
+	if len(self.Bitmap) > 0 {
+		var bitmaps []_mask
+		for k, mask := range self.Bitmap {
+			bitmaps = append(bitmaps, _mask{
+				mask: mask,
+				key:  k,
+			})
+		}
+		sort.Slice(bitmaps, func(i, j int) bool {
+			return bitmaps[i].mask < bitmaps[j].mask
+		})
+
+		for _, m := range bitmaps {
+			result += fmt.Sprintf(`
+   if value & (1 << %[2]v) != 0 {
+      names["%[1]s"] = true
+   }
+`, m.key, m.mask)
+		}
 	}
 
 	result += `
