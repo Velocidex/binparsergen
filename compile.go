@@ -19,6 +19,7 @@ import (
     "unicode/utf16"
     "unicode/utf8"
     "sync"
+    "sort"
 )
 
 var (
@@ -29,6 +30,7 @@ var (
    _ = binary.LittleEndian
    _ = utf8.RuneError
    _ = strings.Join
+   _ = sort.Strings
    _ sync.Mutex
 
    MAX_STRING_SIZE int  = 4000000
@@ -52,7 +54,7 @@ func indent(text string) string {
 		shadowed_profile_name = "_" + profile_name
 		result += fmt.Sprintf(`
 
-// Create a new profile contructor to help initialize the shadowed
+// Create a new profile constructor to help initialize the shadowed
 // profile.
 func _New%[1]s() *%[1]v {
 	res := &%[1]v{

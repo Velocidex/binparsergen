@@ -37,9 +37,18 @@ func GenerateProfileCode(
 	profile_name string,
 	shadowed_profile_name string,
 	profile map[string]*StructDefinition) string {
-	result := fmt.Sprintf("type %[2]s struct {\n    Profile *%[1]s\n",
-		profile_name, shadowed_profile_name)
-	init := []string{"nil"}
+
+	is_shadowed := profile_name != shadowed_profile_name
+
+	init := []string{}
+	profile_ref := "self"
+	result := fmt.Sprintf("type %[1]s struct {", shadowed_profile_name)
+	if is_shadowed {
+		result += fmt.Sprintf("\n   Profile *%[1]s\n", profile_name)
+		init = append(init, "nil")
+		profile_ref = "self.Profile"
+	}
+
 	factories := ""
 	for _, struct_name := range SortedKeys(profile) {
 		struct_def := profile[struct_name]
@@ -56,17 +65,16 @@ func GenerateProfileCode(
 		}
 		factories += fmt.Sprintf(`
 func (self *%[1]s) %[2]s(reader io.ReaderAt, offset int64) *%[2]s {
-    return &%[2]s{Reader: reader, Offset: offset, Profile: self.Profile}
+    return &%[2]s{Reader: reader, Offset: offset, Profile: %[3]s}
 }
-`, shadowed_profile_name, struct_name)
+
+`, shadowed_profile_name, struct_name, profile_ref)
 	}
 
 	result += fmt.Sprintf(`}
 
 func New%[1]s() *%[1]s {
-    // Specific offsets can be tweaked to cater for slight version mismatches.
     self := &%[1]s{%[2]s}
-    self.Profile = self
     return self
 }
 %s
